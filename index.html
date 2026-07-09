@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Seamless Pattern Generator</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- React & ReactDOM -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  
+  <!-- Babel for JSX compilation in the browser -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    /* Custom Scrollbar Utilities */
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #e5e7eb; border-radius: 4px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #d1d5db; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-gray-100">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef, useMemo } = React;
+
+    // --- Inline Icon Components (Replacing lucide-react) ---
+    const IconBase = ({ children, size = 24, className = "", title }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+        {title && <title>{title}</title>}
+        {children}
+      </svg>
+    );
+    const Upload = (p) => <IconBase {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></IconBase>;
+    const Download = (p) => <IconBase {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></IconBase>;
+    const ImageIcon = (p) => <IconBase {...p}><rect width="18" height="18" x="3" y="3" rx="2" ry="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></IconBase>;
+    const LayoutGrid = (p) => <IconBase {...p}><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></IconBase>;
+    const Sliders = (p) => <IconBase {...p}><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></IconBase>;
+    const Shapes = (p) => <IconBase {...p}><path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/></IconBase>;
+    const Shuffle = (p) => <IconBase {...p}><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></IconBase>;
+    const Info = (p) => <IconBase {...p}><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></IconBase>;
+    const Grid3X3 = (p) => <IconBase {...p}><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="3" x2="15" y2="21"/></IconBase>;
+    const Dna = (p) => <IconBase {...p}><path d="M2 15c6.667-6 13.333 0 20-6"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/><path d="m17 6-2.5-2.5"/><path d="m14 8-1-1"/><path d="m7 18 2.5 2.5"/><path d="m3.5 14.5.5.5"/><path d="m20 9 .5.5"/><path d="m6.5 12.5 2 2"/><path d="m15.5 11.5 2 2"/></IconBase>;
+
+    // --- Default SVG Assets ---
+    const defaultShapeA = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><path d="M0,0 L100,0 L100,100 Z" /></svg>`;
+    const defaultShapeB = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" /></svg>`;
+
+    // --- Utility Functions ---
+    const pseudoRandom = (seed) => {
+      let x = Math.sin(seed) * 10000;
+      return x - Math.floor(x);
+    };
+
+    const colorizeSVG = (svgString, color) => {
+      if (!svgString) return '';
+      let str = svgString;
+      str = str.replace(/fill="(?!(none|transparent))[^"]*"/ig, `fill="${color}"`);
+      str = str.replace(/stroke="(?!(none|transparent))[^"]*"/ig, `stroke="${color}"`);
+      
+      if (!str.includes('fill=')) {
+         str = str.replace(/<path /g, `<path fill="${color}" `)
+                  .replace(/<circle /g, `<circle fill="${color}" `)
+                  .replace(/<rect /g, `<rect fill="${color}" `)
+                  .replace(/<polygon /g, `<polygon fill="${color}" `);
+      }
+      return str;
+    };
+
+    const extractViewBox = (svgString) => {
+      const match = svgString.match(/viewBox="([^"]+)"/);
+      return match ? match[1] : "0 0 100 100";
+    };
+
+    // --- Main Application ---
+    const App = () => {
+      const [config, setConfig] = useState({
+        shapeA: defaultShapeA,
+        shapeB: defaultShapeB,
+        colorA: '#2A2A2A',
+        colorB: '#E63946',
+        bgColor: '#F1FAEE',
+        bgTransparent: false,
+        
+        // Core Dimensions
+        cellSize: 100,
+        cellGapX: 0,
+        cellGapY: 0,
+        cellGapUniform: 0,
+        previewZoom: 5,
+        
+        // --- MOTIF LOGIC STATE ---
+        matrixSize: 8, 
+        symmetryAxis: 'Mirror X + Y',
+        motifRecipe: 'Double-Axis Medallion',
+        shapeRatio: 'Balanced',
+        accentFreq: 25,
+        emptyDensity: 30,
+        mirrorAlternation: 'None',
+        rotationRule: '90 degree steps',
+        matrixSeed: 100,
+        
+        // Scale & Overlap Rules
+        uniformScale: true,
+        overlapMode: false,
+        clipCells: true,
+        
+        // Shape Adjustments
+        sizeA: 100,
+        sizeB: 100, 
+        rotA: 0,
+        rotB: 0,
+        
+        showBounds: false,
+        exportScale: 2
+      });
+
+      const [activeTab, setActiveTab] = useState('layout');
+      const [keepColors, setKeepColors] = useState(true);
+      const [exportFormat, setExportFormat] = useState('SVG');
+      const svgRef = useRef(null);
+
+      // --- Handlers ---
+      const updateConfig = (key, value) => setConfig(prev => ({ ...prev, [key]: value }));
+
+      const handleFileUpload = (e, shapeKey) => {
+        const file = e.target.files[0];
+        if (file && file.type === 'image/svg+xml') {
+          const reader = new FileReader();
+          reader.onload = (event) => updateConfig(shapeKey, event.target.result);
+          reader.readAsText(file);
+        }
+      };
+
+      const handleRandomize = () => {
+        const rArr = (arr) => arr[Math.floor(Math.random() * arr.length)];
+        const rNum = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+        const rColor = () => '#' + Math.floor(Math.random()*16777215).toString(16).padStart(6, '0');
+
+        const gap = rArr([0, 0, 0, 0, 10, 20, 40]);
+
+        setConfig(prev => ({
+          ...prev,
+          colorA: keepColors ? prev.colorA : rColor(),
+          colorB: keepColors ? prev.colorB : rColor(),
+          bgColor: keepColors ? prev.bgColor : (Math.random() > 0.5 ? rColor() : '#ffffff'),
+          
+          matrixSize: rArr([4, 6, 8, 10, 12]),
+          symmetryAxis: rArr(['None', 'Mirror X axis', 'Mirror Y axis', 'Mirror X + Y', 'Rotational 180', 'Rotational 90']),
+          motifRecipe: rArr([
+            'Vertical Mirror Ornament', 'Horizontal Mirror Ornament', 'Double-Axis Medallion', 
+            'Mirrored Diagonal Chain', 'Frame + Center Accent', 'Symmetrical Lattice', 
+            'Mirrored Corner System', 'Rotational Quadrant Motif', 'Alternating Mirrored Tiles', 'Sparse Accent Symmetry'
+          ]),
+          shapeRatio: rArr(['Balanced', 'Shape A dominant', 'Shape B dominant', 'Sparse accent', 'Dense ornament']),
+          accentFreq: rNum(0, 100),
+          emptyDensity: rNum(0, 70),
+          mirrorAlternation: rArr(['None', 'Every second row', 'Every second column', 'Checkerboard tile mirroring']),
+          rotationRule: rArr(['None', '90 degree steps', 'Mirror-based rotation', 'Follow diagonal direction', 'Follow radial direction']),
+          
+          cellGapX: gap,
+          cellGapY: gap,
+          cellGapUniform: gap,
+          matrixSeed: prev.matrixSeed + 1,
+          rotA: rArr([0, 90, 180, 270]),
+          rotB: rArr([0, 90, 180, 270]),
+          uniformScale: true,
+          overlapMode: false, 
+          clipCells: true     
+        }));
+      };
+
+      // --- Export Image Features ---
+
+      const getPreparedSVGClone = (scale = 1) => {
+        if (!svgRef.current) return null;
+        const svgElement = svgRef.current;
+        const clone = svgElement.cloneNode(true);
+        const rect = svgElement.getBoundingClientRect();
+        const baseWidth = rect.width;
+        const baseHeight = rect.height;
+        
+        if (baseWidth === 0 || baseHeight === 0) return null;
+
+        const targetWidth = baseWidth * scale;
+        const targetHeight = baseHeight * scale;
+
+        clone.setAttribute('width', targetWidth);
+        clone.setAttribute('height', targetHeight);
+        clone.setAttribute('viewBox', `0 0 ${baseWidth} ${baseHeight}`);
+        if (!clone.getAttribute('xmlns')) {
+          clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+        }
+
+        return { clone, targetWidth, targetHeight };
+      };
+
+      const downloadBlob = (blob, filename) => {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      };
+
+      const exportSVG = () => {
+        const prepared = getPreparedSVGClone(1);
+        if (!prepared) return;
+
+        const serializer = new XMLSerializer();
+        const source = serializer.serializeToString(prepared.clone);
+        const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+        
+        downloadBlob(blob, "pattern.svg");
+      };
+
+      const exportRaster = (format) => {
+        const scale = config.exportScale;
+        const prepared = getPreparedSVGClone(scale);
+        if (!prepared) return;
+        
+        const { clone, targetWidth, targetHeight } = prepared;
+        const serializer = new XMLSerializer();
+        const source = serializer.serializeToString(clone);
+        const blob = new Blob([source], { type: "image/svg+xml;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = targetWidth;
+          canvas.height = targetHeight;
+          const ctx = canvas.getContext('2d');
+          
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = "high";
+          
+          if (format === 'jpeg') {
+            ctx.fillStyle = config.bgTransparent ? '#FFFFFF' : config.bgColor;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          } else if (format === 'png' && !config.bgTransparent) {
+            ctx.fillStyle = config.bgColor;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+
+          ctx.drawImage(img, 0, 0, targetWidth, targetHeight);
+
+          const mimeType = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+          const quality = format === 'jpeg' ? 0.95 : undefined;
+          
+          canvas.toBlob((blobResult) => {
+            if (!blobResult) return;
+            downloadBlob(blobResult, `pattern.${format === 'jpeg' ? 'jpg' : 'png'}`);
+            URL.revokeObjectURL(url);
+          }, mimeType, quality);
+        };
+        img.src = url;
+      };
+
+      const handleSaveExport = () => {
+        if (exportFormat === 'SVG') exportSVG();
+        else if (exportFormat === 'PNG') exportRaster('png');
+        else if (exportFormat === 'JPEG') exportRaster('jpeg');
+      };
+
+      // --- Core Deterministic Motif Engine ---
+      const patternData = useMemo(() => {
+        let elements = [];
+        let W = 0, H = 0;
+
+        const stepX = config.cellSize + config.cellGapX;
+        const stepY = config.cellSize + config.cellGapY;
+
+        const N = Number(config.matrixSize);
+        let matrix = Array(N).fill(null).map(() => Array(N).fill(null));
+
+        // 1. Determine Working Bounds based on Symmetry
+        let maxR = N, maxC = N;
+        const sym = config.symmetryAxis;
+        if (sym === 'Mirror X axis' || sym === 'Mirror X + Y' || sym === 'Rotational 180' || sym === 'Rotational 90') {
+            maxR = Math.ceil(N / 2);
+        }
+        if (sym === 'Mirror Y axis' || sym === 'Mirror X + Y' || sym === 'Rotational 90') {
+            maxC = Math.ceil(N / 2);
+        }
+
+        // 2. Identify Dominant vs Accent Shape roles
+        let mainS = 'A', accS = 'B';
+        if (config.shapeRatio === 'Shape B dominant') {
+            mainS = 'B'; accS = 'A';
+        }
+
+        let pEmpty = config.emptyDensity / 100;
+        if (config.shapeRatio === 'Dense ornament') pEmpty = 0.05;
+
+        // 3. Generate Independent Quadrant / Half
+        for (let r = 0; r < maxR; r++) {
+          for (let c = 0; c < maxC; c++) {
+            let centerDist = Math.max(Math.abs(r - N/2 + 0.5), Math.abs(c - N/2 + 0.5));
+            
+            let role = 'NONE'; 
+            let priority = 101; 
+
+            // GEOMETRIC RECIPE EVALUATION
+            switch (config.motifRecipe) {
+              case 'Vertical Mirror Ornament':
+                if (c === 0 || c === 2 || (r % 2 === 0 && c === 1)) role = 'MAIN';
+                else if (c === maxC - 1) priority = 20; 
+                else if (c === 1) priority = 60;
+                else priority = 80;
+                break;
+              case 'Horizontal Mirror Ornament':
+                if (r === 0 || r === 2) role = 'MAIN';
+                else if (r === maxR - 1) priority = 20;
+                else if (r === 1 && c % 2 === 0) priority = 60;
+                else priority = 80;
+                break;
+              case 'Double-Axis Medallion':
+                if (r < 2 && c < 2) role = 'MAIN';
+                else if (r === Math.floor(N/2)-1 && c === Math.floor(N/2)-1) priority = 10;
+                else if (r === Math.floor(N/2)-2 && c === Math.floor(N/2)-2) priority = 40;
+                else if (r === 0 || c === 0) priority = 80;
+                else priority = 95;
+                break;
+              case 'Mirrored Diagonal Chain':
+                if (r === c || r === c + 1 || c === r + 1) role = 'MAIN';
+                else if (Math.abs(r - c) === 2) priority = 30;
+                else if (Math.abs(r - c) === 3) priority = 70;
+                else priority = 90;
+                break;
+              case 'Frame + Center Accent':
+                if (r === 0 || c === 0 || r === N-1 || c === N-1) role = 'MAIN';
+                else if (centerDist < 1.5) priority = 15;
+                else if (centerDist < 2.5) priority = 50;
+                else priority = 85;
+                break;
+              case 'Symmetrical Lattice':
+                if (r % 2 === 0 && c % 2 === 0) priority = 20; 
+                else if (r % 2 === 0 || c % 2 === 0) role = 'MAIN';
+                else priority = 70; 
+                break;
+              case 'Mirrored Corner System':
+                if (r < Math.max(2, N/4) && c < Math.max(2, N/4)) role = 'MAIN';
+                else if (r === maxR - 1 && c === maxC - 1) priority = 20;
+                else if (r === 0 || c === 0) priority = 60;
+                else priority = 90;
+                break;
+              case 'Rotational Quadrant Motif':
+                if (r === c) role = 'MAIN';
+                else if (r === 0) priority = 30;
+                else if (c === 0) priority = 60;
+                else priority = 90;
+                break;
+              case 'Alternating Mirrored Tiles':
+                if ((r + c) % 2 === 0) role = 'MAIN';
+                else if (r === c + 1 || c === r + 1) priority = 40;
+                else priority = 80;
+                break;
+              case 'Sparse Accent Symmetry':
+                if (r === 0 || c === 0) role = 'MAIN';
+                else if (r === c) priority = 30;
+                else if ((r + c) % 3 === 0) priority = 70;
+                else priority = 95;
+                break;
+            }
+
+            // ACCENT THRESHOLD APPLICATION
+            if (role !== 'MAIN') {
+                if (config.accentFreq >= priority && config.accentFreq > 0) {
+                    role = 'ACCENT';
+                }
+            }
+
+            let shape = null;
+            if (role === 'MAIN') {
+                shape = mainS;
+            } else if (role === 'ACCENT') {
+                shape = accS;
+            } else {
+                let seed = config.matrixSeed + r * 100 + c;
+                let rand = pseudoRandom(seed);
+                if (rand >= pEmpty) {
+                    if (config.shapeRatio === 'Balanced' && rand > (pEmpty + (1 - pEmpty) / 2)) {
+                       shape = accS; 
+                    } else {
+                       shape = mainS;
+                    }
+                }
+            }
+
+            // ROTATION RULE
+            let rot = 0;
+            if (shape) {
+               let seed = config.matrixSeed + r * 100 + c + 1;
+               switch (config.rotationRule) {
+                 case '90 degree steps': rot = Math.floor(pseudoRandom(seed)*4)*90; break;
+                 case 'Follow diagonal direction': rot = (r === c) ? 45 : (r + c === N - 1 ? -45 : 0); break;
+                 case 'Follow radial direction': 
+                   let dx = c - N/2 + 0.5, dy = r - N/2 + 0.5;
+                   rot = Math.atan2(dy, dx) * (180 / Math.PI);
+                   break;
+               }
+            }
+
+            matrix[r][c] = { shape, rot, sx: 1, sy: 1 };
+          }
+        }
+
+        // 4. Apply Symmetry Enforcement
+        if (sym === 'Rotational 180') {
+            for(let r=0; r<maxR; r++) {
+                for(let c=0; c<N; c++) {
+                    if (matrix[r][c]) matrix[N-1-r][N-1-c] = {...matrix[r][c], rot: matrix[r][c].rot + 180};
+                }
+            }
+        } else if (sym === 'Rotational 90') {
+            for(let r=0; r<maxR; r++) {
+                for(let c=0; c<maxC; c++) {
+                    let cell = matrix[r][c];
+                    if (cell) {
+                        matrix[c][N-1-r] = {...cell, rot: cell.rot + 90};
+                        matrix[N-1-r][N-1-c] = {...cell, rot: cell.rot + 180};
+                        matrix[N-1-c][r] = {...cell, rot: cell.rot + 270};
+                    }
+                }
+            }
+        } else {
+            let mirrorX = sym === 'Mirror X axis' || sym === 'Mirror X + Y';
+            let mirrorY = sym === 'Mirror Y axis' || sym === 'Mirror X + Y';
+
+            if (mirrorY) {
+                for(let r=0; r<N; r++) {
+                    for(let c=0; c<maxC; c++) {
+                        let cell = matrix[r][c];
+                        if(cell) {
+                            let newRot = cell.rot;
+                            if (config.rotationRule === 'Mirror-based rotation') newRot = -cell.rot;
+                            matrix[r][N-1-c] = {...cell, sx: cell.sx * -1, rot: newRot};
+                        }
+                    }
+                }
+            }
+            if (mirrorX) {
+                for(let c=0; c<N; c++) {
+                    for(let r=0; r<maxR; r++) {
+                        let cell = matrix[r][c];
+                        if(cell) {
+                            let newRot = cell.rot;
+                            if (config.rotationRule === 'Mirror-based rotation') newRot = 180 - cell.rot;
+                            matrix[N-1-r][c] = {...cell, sy: cell.sy * -1, rot: newRot};
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5. Tile Aggregation
+        let tileRepsR = 1, tileRepsC = 1;
+        const alt = config.mirrorAlternation;
+        if (alt === 'Every second row') tileRepsR = 2;
+        if (alt === 'Every second column') tileRepsC = 2;
+        if (alt === 'Checkerboard tile mirroring' || sym === 'Alternating mirror tiles') { tileRepsR = 2; tileRepsC = 2; }
+
+        W = tileRepsC * N * stepX;
+        H = tileRepsR * N * stepY;
+
+        for (let tr = 0; tr < tileRepsR; tr++) {
+            for (let tc = 0; tc < tileRepsC; tc++) {
+                let mirrorXTile = (tileRepsR === 2) && tr % 2 === 1;
+                let mirrorYTile = (tileRepsC === 2) && tc % 2 === 1;
+
+                for (let r = 0; r < N; r++) {
+                    for (let c = 0; c < N; c++) {
+                        let sourceR = mirrorXTile ? N - 1 - r : r;
+                        let sourceC = mirrorYTile ? N - 1 - c : c;
+                        let cell = matrix[sourceR][sourceC];
+
+                        if (cell && cell.shape) {
+                            // Calculate base translation with step spacing
+                            let cx = (tc * N + c) * stepX + config.cellSize / 2;
+                            let cy = (tr * N + r) * stepY + config.cellSize / 2;
+                            
+                            let sx = cell.sx * (mirrorYTile ? -1 : 1);
+                            let sy = cell.sy * (mirrorXTile ? -1 : 1);
+
+                            let rot = cell.rot;
+                            if (mirrorXTile && config.rotationRule === 'Mirror-based rotation') rot = 180 - rot;
+                            if (mirrorYTile && config.rotationRule === 'Mirror-based rotation') rot = -rot;
+
+                            rot += (cell.shape === 'A' ? config.rotA : config.rotB);
+
+                            elements.push({
+                                shape: cell.shape,
+                                cx, cy, tx: 0, ty: 0,
+                                rot, scaleX: sx, scaleY: sy,
+                                multiScale: config.uniformScale ? 1 : ((c % 2 === 0 && r % 2 !== 0) ? 0.65 : 1), 
+                                c: sourceC, r: sourceR
+                            });
+                        }
+                    }
+                }
+            }
+        }
+
+        return { elements, W, H };
+      }, [config]);
+
+      // --- Render Helpers ---
+      const renderCell = (el, i) => {
+        const isA = el.shape === 'A';
+        const svgStr = isA ? config.shapeA : config.shapeB;
+        const color = isA ? config.colorA : config.colorB;
+        const coloredSVG = colorizeSVG(svgStr, color);
+        
+        const viewBox = extractViewBox(svgStr);
+        const vbParts = viewBox.split(' ').map(Number);
+        const vbW = vbParts[2] || 100;
+        const vbH = vbParts[3] || 100;
+        
+        const baseCellScale = config.cellSize / vbW; 
+        const userScale = (isA ? config.sizeA : config.sizeB) / 100;
+        const finalScaleX = el.scaleX * baseCellScale * userScale * el.multiScale;
+        const finalScaleY = el.scaleY * baseCellScale * userScale * el.multiScale;
+
+        const applyClip = config.clipCells && !config.overlapMode;
+
+        return (
+          <g key={i} transform={`translate(${el.cx}, ${el.cy})`}>
+            <g clipPath={applyClip ? "url(#strict-cell-clip)" : undefined}>
+              {config.showBounds && (
+                <rect 
+                  x={-config.cellSize/2} y={-config.cellSize/2} 
+                  width={config.cellSize} height={config.cellSize} 
+                  fill={applyClip ? "none" : "rgba(255,0,0,0.05)"}
+                  stroke="cyan" strokeWidth="1" strokeDasharray="4" 
+                />
+              )}
+              <g 
+                transform={`translate(${el.tx}, ${el.ty}) rotate(${el.rot}) scale(${finalScaleX}, ${finalScaleY}) translate(${-vbW/2}, ${-vbH/2})`}
+                dangerouslySetInnerHTML={{ __html: coloredSVG.replace(/<svg[^>]*>|<\/svg>/g, '') }}
+              />
+            </g>
+          </g>
+        );
+      };
+
+      const TabButton = ({ id, icon: Icon, label }) => (
+        <button
+          onClick={() => setActiveTab(id)}
+          className={`flex items-center gap-2 px-4 py-3 border-b-2 text-sm font-medium transition-colors ${
+            activeTab === id 
+              ? 'border-indigo-500 text-indigo-600 bg-indigo-50/50' 
+              : 'border-transparent text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+          }`}
+        >
+          <Icon size={16} />
+          {label}
+        </button>
+      );
+
+      const Slider = ({ label, value, min, max, onChange, suffix = '' }) => {
+        const [localVal, setLocalVal] = useState(value);
+
+        useEffect(() => {
+          setLocalVal(value);
+        }, [value]);
+
+        const handleInputChange = (e) => {
+          setLocalVal(e.target.value);
+          const parsed = parseInt(e.target.value, 10);
+          if (!isNaN(parsed) && parsed >= min && parsed <= max) {
+            onChange(parsed);
+          }
+        };
+
+        const handleBlur = () => {
+          let parsed = parseInt(localVal, 10);
+          if (isNaN(parsed)) {
+            setLocalVal(value);
+          } else {
+            const clamped = Math.min(max, Math.max(min, parsed));
+            setLocalVal(clamped);
+            onChange(clamped);
+          }
+        };
+
+        const handleKeyDown = (e) => {
+          if (e.key === 'Enter') handleBlur();
+        };
+
+        return (
+          <div className="mb-4">
+            <div className="flex justify-between items-center text-xs mb-1 text-gray-600">
+              <label className="uppercase tracking-wider font-semibold">{label}</label>
+              <div className="flex items-center gap-1 font-bold text-gray-900 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 focus-within:border-indigo-400 focus-within:ring-1 focus-within:ring-indigo-400 transition-all">
+                <input
+                  type="number"
+                  min={min}
+                  max={max}
+                  value={localVal}
+                  onChange={handleInputChange}
+                  onBlur={handleBlur}
+                  onKeyDown={handleKeyDown}
+                  className="w-10 text-right bg-transparent border-none focus:outline-none focus:ring-0 appearance-none m-0 p-0 text-xs font-bold [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                />
+                {suffix && <span>{suffix}</span>}
+              </div>
+            </div>
+            <input
+              type="range" min={min} max={max} value={value}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                setLocalVal(val);
+                onChange(val);
+              }}
+              className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+            />
+          </div>
+        );
+      };
+
+      const Toggle = ({ label, checked, onChange, tooltip }) => (
+        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-200">
+          <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
+            {label}
+            {tooltip && <Info size={14} className="text-gray-400" title={tooltip} />}
+          </div>
+          <label className="relative inline-flex items-center cursor-pointer">
+            <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} className="sr-only peer" />
+            <div className="w-9 h-5 bg-gray-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-indigo-600"></div>
+          </label>
+        </div>
+      );
+
+      let accentLabel = "No accents";
+      if (config.accentFreq > 0 && config.accentFreq <= 25) accentLabel = "Sparse accents";
+      else if (config.accentFreq > 25 && config.accentFreq <= 65) accentLabel = "Moderate accents";
+      else if (config.accentFreq > 65) accentLabel = "Dense accents";
+
+      return (
+        <div className="flex h-screen bg-gray-100 font-sans text-gray-800 overflow-hidden">
+          
+          {/* LEFT SIDEBAR - CONTROLS */}
+          <div className="w-80 bg-white border-r border-gray-200 flex flex-col z-10 shadow-sm shrink-0">
+            <div className="p-5 border-b border-gray-100 bg-white flex items-center justify-between">
+              <div>
+                <h1 className="text-xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
+                  <Grid3X3 className="text-indigo-600" size={24} />
+                  Grid Studio
+                </h1>
+                <p className="text-xs text-gray-500 mt-1">Advanced pattern generator</p>
+              </div>
+            </div>
+
+            <div className="flex overflow-x-auto border-b border-gray-200 no-scrollbar shrink-0">
+              <TabButton id="shapes" icon={Shapes} label="Elements" />
+              <TabButton id="layout" icon={LayoutGrid} label="Layout" />
+              <TabButton id="save" icon={Download} label="Save" />
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 custom-scrollbar">
+              
+              {/* TAB: SHAPES & COLORS */}
+              {activeTab === 'shapes' && (
+                <div className="space-y-6">
+                  {['A', 'B'].map((letter) => {
+                    const shapeKey = `shape${letter}`;
+                    const colorKey = `color${letter}`;
+                    const sizeKey = `size${letter}`;
+                    const rotKey = `rot${letter}`;
+                    return (
+                      <div key={letter} className="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                        <div className="flex justify-between items-center mb-3">
+                          <h3 className="font-semibold text-sm">Shape {letter}</h3>
+                          <div className="flex items-center gap-2">
+                            <input type="color" value={config[colorKey]} onChange={(e) => updateConfig(colorKey, e.target.value)} className="w-6 h-6 rounded cursor-pointer border-0 p-0" />
+                            <input type="text" value={config[colorKey]} onChange={(e) => updateConfig(colorKey, e.target.value)} className="text-xs border rounded px-1.5 py-1 w-16 uppercase" />
+                          </div>
+                        </div>
+                        <div className="flex gap-2 mb-4">
+                          <div className="w-16 h-16 bg-white rounded-lg border border-gray-200 flex items-center justify-center p-2 text-gray-300">
+                            <svg viewBox="0 0 100 100" dangerouslySetInnerHTML={{ __html: colorizeSVG(config[shapeKey], config[colorKey]).replace(/<svg[^>]*>|<\/svg>/g, '') }} />
+                          </div>
+                          <label className="flex-1 border-2 border-dashed border-gray-300 rounded-lg flex flex-col items-center justify-center cursor-pointer hover:bg-white hover:border-indigo-400 transition-colors text-xs text-gray-500">
+                            <Upload size={16} className="mb-1 text-gray-400" />
+                            Upload SVG
+                            <input type="file" accept=".svg" className="hidden" onChange={(e) => handleFileUpload(e, shapeKey)} />
+                          </label>
+                        </div>
+                        <Slider label="Scale Relative to Cell" value={config[sizeKey]} min={10} max={200} onChange={v => updateConfig(sizeKey, v)} suffix="%" />
+                        <Slider label="Base Rotation" value={config[rotKey]} min={-180} max={180} onChange={v => updateConfig(rotKey, v)} suffix="°" />
+                      </div>
+                    );
+                  })}
+
+                  <div className="bg-gray-50 p-4 rounded-xl border border-gray-100">
+                    <h3 className="font-semibold text-sm mb-3">Canvas Background</h3>
+                    <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center gap-2">
+                        <input type="color" value={config.bgColor} disabled={config.bgTransparent} onChange={(e) => updateConfig('bgColor', e.target.value)} className={`w-6 h-6 rounded cursor-pointer border-0 p-0 ${config.bgTransparent ? 'opacity-50' : ''}`} />
+                        <input type="text" value={config.bgColor} disabled={config.bgTransparent} onChange={(e) => updateConfig('bgColor', e.target.value)} className="text-xs border rounded px-1.5 py-1 w-16 uppercase disabled:opacity-50" />
+                      </div>
+                      <label className="flex items-center gap-2 text-xs cursor-pointer">
+                        <input type="checkbox" checked={config.bgTransparent} onChange={(e) => updateConfig('bgTransparent', e.target.checked)} className="rounded text-indigo-600 focus:ring-indigo-500" />
+                        Transparent
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB: LAYOUT */}
+              {activeTab === 'layout' && (
+                <div className="space-y-4">
+                  <div className="p-4 bg-indigo-50/50 border border-indigo-100 rounded-xl space-y-4 mt-2">
+                    <div className="flex items-center justify-between mb-1">
+                      <h4 className="text-xs font-bold text-indigo-900 flex items-center gap-1.5"><Dna size={14}/> Motif Logic</h4>
+                      <button 
+                        onClick={() => updateConfig('matrixSeed', config.matrixSeed + 1)}
+                        className="text-xs bg-indigo-200 text-indigo-800 px-2 py-1 rounded hover:bg-indigo-300 font-medium transition-colors"
+                      >
+                        Regenerate
+                      </button>
+                    </div>
+                    
+                    <div className="space-y-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1 text-gray-600 uppercase">1. Motif Matrix Size</label>
+                        <select value={config.matrixSize} onChange={(e) => updateConfig('matrixSize', e.target.value)} className="w-full text-sm bg-white border border-gray-300 rounded-md py-1.5 px-2">
+                          {[4, 6, 8, 10, 12].map(n => <option key={n} value={n}>{n} x {n} cells</option>)}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1 text-gray-600 uppercase">2. Symmetry Axis</label>
+                        <select value={config.symmetryAxis} onChange={(e) => updateConfig('symmetryAxis', e.target.value)} className="w-full text-sm bg-white border border-gray-300 rounded-md py-1.5 px-2">
+                          {['None', 'Mirror X axis', 'Mirror Y axis', 'Mirror X + Y', 'Rotational 180', 'Rotational 90', 'Alternating mirror tiles'].map(o => <option key={o}>{o}</option>)}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1 text-gray-600 uppercase">3. Motif Recipe</label>
+                        <select value={config.motifRecipe} onChange={(e) => updateConfig('motifRecipe', e.target.value)} className="w-full text-sm bg-white border border-gray-300 rounded-md py-1.5 px-2">
+                          {[
+                            'Vertical Mirror Ornament', 'Horizontal Mirror Ornament', 'Double-Axis Medallion', 
+                            'Mirrored Diagonal Chain', 'Frame + Center Accent', 'Symmetrical Lattice', 
+                            'Mirrored Corner System', 'Rotational Quadrant Motif', 'Alternating Mirrored Tiles', 'Sparse Accent Symmetry'
+                          ].map(o => <option key={o}>{o}</option>)}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1 text-gray-600 uppercase">4. Shape Ratio</label>
+                        <select value={config.shapeRatio} onChange={(e) => updateConfig('shapeRatio', e.target.value)} className="w-full text-sm bg-white border border-gray-300 rounded-md py-1.5 px-2">
+                          {['Balanced', 'Shape A dominant', 'Shape B dominant', 'Sparse accent', 'Dense ornament'].map(o => <option key={o}>{o}</option>)}
+                        </select>
+                      </div>
+                      
+                      <div className="pt-2">
+                        <div className="flex items-center justify-between mb-1">
+                           <label className="block text-[11px] font-semibold text-gray-600 uppercase">5. Accent Frequency</label>
+                           <div className="text-[10px] font-bold text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded">{accentLabel}</div>
+                        </div>
+                        <div className="mb-4">
+                          <div className="flex items-center gap-1 font-bold text-gray-900 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200 transition-all w-min ml-auto mb-1">
+                            <input
+                              type="number" min={0} max={100} value={config.accentFreq}
+                              onChange={(e) => updateConfig('accentFreq', Math.min(100, Math.max(0, parseInt(e.target.value || 0, 10))))}
+                              className="w-10 text-right bg-transparent border-none focus:outline-none focus:ring-0 appearance-none m-0 p-0 text-xs font-bold [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                            />
+                            <span>%</span>
+                          </div>
+                          <input
+                            type="range" min={0} max={100} value={config.accentFreq}
+                            onChange={(e) => updateConfig('accentFreq', Number(e.target.value))}
+                            className="w-full h-1.5 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-indigo-600"
+                          />
+                          <p className="text-[10px] text-gray-500 italic mt-1.5 leading-snug">Controls how often the secondary shape appears in valid symmetrical positions.</p>
+                        </div>
+
+                        <Slider label="6. Empty Cell Density" value={config.emptyDensity} min={0} max={70} onChange={v => updateConfig('emptyDensity', v)} suffix="%" />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1 text-gray-600 uppercase">7. Mirror Alternation</label>
+                        <select value={config.mirrorAlternation} onChange={(e) => updateConfig('mirrorAlternation', e.target.value)} className="w-full text-sm bg-white border border-gray-300 rounded-md py-1.5 px-2">
+                          {['None', 'Every second row', 'Every second column', 'Checkerboard tile mirroring'].map(o => <option key={o}>{o}</option>)}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold mb-1 text-gray-600 uppercase">8. Rotation Rule</label>
+                        <select value={config.rotationRule} onChange={(e) => updateConfig('rotationRule', e.target.value)} className="w-full text-sm bg-white border border-gray-300 rounded-md py-1.5 px-2">
+                          {['None', '90 degree steps', 'Mirror-based rotation', 'Follow diagonal direction', 'Follow radial direction'].map(o => <option key={o}>{o}</option>)}
+                        </select>
+                      </div>
+
+                    </div>
+                  </div>
+
+                  <div className="py-2 border-t border-gray-100"></div>
+                  
+                  <Slider label="Cell Size (Base Unit)" value={config.cellSize} min={20} max={250} onChange={v => updateConfig('cellSize', v)} suffix="px" />
+                  
+                  <Slider 
+                    label="Cell Gap Uniform" 
+                    value={config.cellGapUniform} 
+                    min={0} max={200} 
+                    onChange={v => {
+                      updateConfig('cellGapUniform', v);
+                      updateConfig('cellGapX', v);
+                      updateConfig('cellGapY', v);
+                    }} 
+                    suffix="px" 
+                  />
+                  <div className="flex gap-4">
+                    <div className="flex-1">
+                      <Slider 
+                        label="Cell Gap X" 
+                        value={config.cellGapX} 
+                        min={0} max={200} 
+                        onChange={v => {
+                          updateConfig('cellGapX', v);
+                          if (v === config.cellGapY) updateConfig('cellGapUniform', v);
+                        }} 
+                        suffix="px" 
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <Slider 
+                        label="Cell Gap Y" 
+                        value={config.cellGapY} 
+                        min={0} max={200} 
+                        onChange={v => {
+                          updateConfig('cellGapY', v);
+                          if (v === config.cellGapX) updateConfig('cellGapUniform', v);
+                        }} 
+                        suffix="px" 
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 pt-2">
+                    <Toggle label="Uniform Scale Mode" checked={config.uniformScale} onChange={v => updateConfig('uniformScale', v)} tooltip="Keep all shapes identical in size across the grid." />
+                    <Toggle label="Cell Clipping (Strict)" checked={config.clipCells} onChange={v => updateConfig('clipCells', v)} tooltip="Forces parts of the shape outside the square cell to be hidden." />
+                  </div>
+                </div>
+              )}
+
+              {/* TAB: SAVE (EXPORT UI) */}
+              {activeTab === 'save' && (
+                <div className="space-y-6">
+                  <div className="p-4 bg-gray-50 rounded-xl border border-gray-200 space-y-5">
+                     
+                     <div>
+                        <label className="block text-[11px] font-semibold mb-2 text-gray-600 uppercase">Choose Format</label>
+                        <div className="flex gap-2">
+                          {['SVG', 'PNG', 'JPEG'].map(fmt => (
+                            <button 
+                              key={fmt}
+                              onClick={() => setExportFormat(fmt)}
+                              className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${exportFormat === fmt ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+                            >
+                              {fmt}
+                            </button>
+                          ))}
+                        </div>
+                     </div>
+
+                     <div>
+                        <label className="block text-[11px] font-semibold mb-2 text-gray-600 uppercase">Export Scale</label>
+                        <div className="flex gap-2">
+                          {[1, 2, 3, 4, 6].map(s => (
+                            <button 
+                              key={s}
+                              onClick={() => updateConfig('exportScale', s)}
+                              className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${config.exportScale === s ? 'bg-indigo-600 text-white border-indigo-700' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
+                            >
+                              {s}x
+                            </button>
+                          ))}
+                        </div>
+                     </div>
+
+                     <button 
+                       onClick={handleSaveExport} 
+                       className="w-full mt-4 py-3 bg-gray-900 text-white rounded-lg text-sm font-bold shadow-md hover:bg-gray-800 transition-colors flex justify-center items-center gap-2"
+                     >
+                       <Download size={18} /> Save
+                     </button>
+                  </div>
+                </div>
+              )}
+
+            </div>
+
+            {/* BOTTOM ACTION BAR */}
+            <div className="p-4 border-t border-gray-200 bg-white shrink-0">
+              <div className="flex items-center justify-between px-1">
+                 <button onClick={handleRandomize} className="text-sm font-medium text-indigo-600 hover:text-indigo-800 flex items-center gap-1.5 transition-colors">
+                   <Shuffle size={14} /> Randomize All
+                 </button>
+                 <label className="flex items-center gap-1.5 text-xs text-gray-500 cursor-pointer">
+                    <input type="checkbox" checked={keepColors} onChange={e => setKeepColors(e.target.checked)} className="rounded text-indigo-500 focus:ring-indigo-500" />
+                    Keep Colors
+                 </label>
+              </div>
+            </div>
+          </div>
+
+          {/* RIGHT PREVIEW AREA */}
+          <div className="flex-1 flex flex-col relative bg-gray-200 overflow-hidden" 
+               style={{ 
+                  backgroundImage: config.bgTransparent ? `url("data:image/svg+xml,%3Csvg width='20' height='20' viewBox='0 0 20 20' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='%23e5e7eb' fill-opacity='1' fill-rule='evenodd'%3E%3Ccircle cx='3' cy='3' r='3'/%3E%3Ccircle cx='13' cy='13' r='3'/%3E%3C/g%3E%3C/svg%3E")` : 'none',
+                  backgroundColor: config.bgTransparent ? 'transparent' : config.bgColor 
+               }}
+          >
+            
+            {/* Top Floating Controls */}
+            <div className="absolute top-4 right-4 z-20 flex gap-2">
+               <div className="bg-white/90 backdrop-blur shadow-sm rounded-lg border border-gray-200 p-1 flex items-center">
+                  <span className="text-xs font-medium text-gray-500 px-3 border-r border-gray-200">Zoom</span>
+                  <input type="range" min="1" max="15" value={config.previewZoom} onChange={e => updateConfig('previewZoom', Number(e.target.value))} className="w-24 mx-3 accent-gray-600" />
+               </div>
+               <button 
+                 onClick={() => updateConfig('showBounds', !config.showBounds)}
+                 className={`px-3 py-1.5 flex items-center gap-2 text-sm font-medium rounded-lg border shadow-sm backdrop-blur transition-colors ${config.showBounds ? 'bg-cyan-50 border-cyan-200 text-cyan-700' : 'bg-white/90 border-gray-200 text-gray-600 hover:bg-white'}`}
+               >
+                 <LayoutGrid size={16} /> {config.showBounds ? 'Hide Cells' : 'Show Cells'}
+               </button>
+            </div>
+
+            {/* The SVG Canvas (Strict Tile Repeat) */}
+            <div className="flex-1 w-full h-full">
+               <svg 
+                 ref={svgRef}
+                 id="pattern-preview-svg"
+                 width="100%" 
+                 height="100%" 
+                 xmlns="http://www.w3.org/2000/svg"
+               >
+                  <defs>
+                     <clipPath id="strict-cell-clip">
+                        <rect 
+                          x={-config.cellSize / 2} 
+                          y={-config.cellSize / 2} 
+                          width={config.cellSize} 
+                          height={config.cellSize} 
+                        />
+                     </clipPath>
+
+                     <pattern 
+                       id="modular-seamless-pattern" 
+                       x="0" 
+                       y="0" 
+                       width={patternData.W} 
+                       height={patternData.H} 
+                       patternUnits="userSpaceOnUse"
+                       patternTransform={`scale(${1 / (config.previewZoom * 0.2)})`}
+                     >
+                        {!config.bgTransparent && (
+                           <rect width={patternData.W} height={patternData.H} fill={config.bgColor} />
+                        )}
+                        
+                        {patternData.elements.map((el, i) => renderCell(el, i))}
+
+                        {/* Master Tile Outline for Matrix Mode Debugging */}
+                        {config.showBounds && (
+                          <rect 
+                            width={patternData.W} 
+                            height={patternData.H} 
+                            fill="none" 
+                            stroke="#4f46e5" 
+                            strokeWidth="8" 
+                          />
+                        )}
+                     </pattern>
+                  </defs>
+                  
+                  <rect width="100%" height="100%" fill="url(#modular-seamless-pattern)" />
+               </svg>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
